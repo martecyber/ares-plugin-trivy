@@ -134,11 +134,18 @@ public class TrivyJsonParser implements ImportParser {
         JsonNode vulns = r.get("Vulnerabilities");
         if (vulns == null || !vulns.isArray()) return;
         for (JsonNode v : vulns) {
-            processVulnerability(v, softwareId, result);
+            Map<String, Object> scanTarget = new LinkedHashMap<>();
+            putIfPresent(scanTarget, "ArtifactName", artifactName);
+            putIfPresent(scanTarget, "ArtifactType", artifactType);
+            putIfPresent(scanTarget, "Target", text(r, "Target"));
+            putIfPresent(scanTarget, "Class", text(r, "Class"));
+            putIfPresent(scanTarget, "Type", text(r, "Type"));
+            processVulnerability(v, softwareId, scanTarget, result);
         }
     }
 
-    private void processVulnerability(JsonNode v, String softwareId, ParseResult result) {
+    private void processVulnerability(JsonNode v, String softwareId, Map<String, Object> scanTarget,
+                                      ParseResult result) {
         String vulnId = text(v, "VulnerabilityID");
         String pkgName = text(v, "PkgName");
         String installedVersion = text(v, "InstalledVersion");
@@ -172,7 +179,11 @@ public class TrivyJsonParser implements ImportParser {
         if (primaryUrl != null) desc.append("\n\nReference: ").append(primaryUrl);
 
         String raw;
-        try { raw = MAPPER.writeValueAsString(v); } catch (Exception e) { raw = "{}"; }
+        try {
+            var full = (com.fasterxml.jackson.databind.node.ObjectNode) v.deepCopy();
+            full.set("ScanTarget", MAPPER.valueToTree(scanTarget));
+            raw = MAPPER.writeValueAsString(full);
+        } catch (Exception e) { raw = "{}"; }
 
         // Trivy's Status field ("fixed", "affected", ...) describes whether an upstream fix
         // exists for this advisory — not whether the scanned artifact has already applied it.
